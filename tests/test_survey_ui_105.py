@@ -116,9 +116,7 @@ def test_dtm_build_publishes_ground_only_and_activates_without_replacing_dsm(win
         with open(config, encoding='utf-8') as stream:
             settings = json.load(stream)
         assert settings['ground_only']
-        result = build_dem(settings, log=lambda *_: None)
-        with open(settings['result'], 'w', encoding='utf-8') as stream:
-            json.dump(result, stream)
+        build_dem(settings, log=lambda *_: None)
     runner(monkeypatch, before=process)
     window.build_dem(True)
     assert not no_dialogs

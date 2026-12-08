@@ -29,7 +29,11 @@ def make_workspace(tmp_path, kinds=("geometric",), reuse=True):
     wd = tmp_path / "wd"; (wd / "sparse" / "0").mkdir(parents=True)
     m = synthetic_model()
     cio.write_model(str(wd / "sparse" / "0"), m)
-    dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": reuse}, "F:/photos")  # marker
+    photos = wd / "photos"
+    photos.mkdir()
+    for image in m.images.values():
+        (photos / image.name).write_bytes(b"source image")
+    dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": reuse}, str(wd / "photos"))  # marker
     d = wd / "dense"
     cio.write_model(str(d / "sparse"), m)
     names = [im.name for _, im in sorted(m.images.items())]
@@ -44,7 +48,7 @@ def make_workspace(tmp_path, kinds=("geometric",), reuse=True):
         for kind in kinds:
             write_map(str(st / "depth_maps" / f"{n}.{kind}.bin"), w, h, 1)
             write_map(str(st / "normal_maps" / f"{n}.{kind}.bin"), w, h, 3)
-    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": reuse}, "F:/photos",
+    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": reuse}, str(wd / "photos"),
                               disk_free=10 ** 13)
     return wd, d, names, steps
 
@@ -119,13 +123,13 @@ def test_unfinished_run_resumes_even_without_reuse_checked(tmp_path):
 
 def test_not_enough_disk_space_fails_before_patch_match(tmp_path):
     wd, d, names, _ = make_workspace(tmp_path, kinds=())
-    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": True}, "F:/photos",
+    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": True}, str(wd / "photos"),
                               disk_free=3 * GB)
     need = dense.disk_needed(str(d), names, names)
     assert 0 < need < GB
     out = gates(steps)[0]()                                      # tiny maps + 2 GB margin: 3 GB is enough
     assert any(l == "Building depth maps" for l, _, _ in out)
-    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": True}, "F:/photos",
+    steps = dense.dense_steps("colmap", str(wd), {"quality": "Ultra high", "reuse": True}, str(wd / "photos"),
                               disk_free=10)
     with pytest.raises(RuntimeError, match="Not enough disk space"):
         gates(steps)[0]()

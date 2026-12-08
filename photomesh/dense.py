@@ -860,7 +860,7 @@ def workspace_reuse(marker, cfg, reuse_depth):
     'Reuse depth maps' and identical settings. Legacy markers lacking current photo/calibration identity are invalidated once
     when the pipeline supplies the new identity fields."""
     if not os.path.exists(marker):
-        return True, False          # nothing recorded: per-photo validity check decides
+        return False, False         # dimensions alone cannot identify the source photo
     try:
         old = json.load(open(marker, encoding="utf-8"))
     except Exception:
@@ -885,27 +885,12 @@ DEPTH_INFO = "depth_maps_info.json"                                   # dense/: 
 
 
 def ply_vertex_count(path):
-    """Vertices of a PLY file whose header is complete and whose body is
-    present (size > header), else 0."""
+    """Return zero for an incomplete cloud so callers retain the recovery data."""
+    from .plyio import validate_product_ply
     try:
-        size = os.path.getsize(path)
-        with open(path, "rb") as f:
-            head = f.read(65536)
-    except OSError:
+        return validate_product_ply(path)[0]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
         return 0
-    end = head.find(b"end_header")
-    if not head.startswith(b"ply") or end < 0:
-        return 0
-    n = 0
-    for line in head[:end].decode("ascii", "ignore").splitlines():
-        p = line.split()
-        if len(p) == 3 and p[0] == "element" and p[1] == "vertex":
-            try:
-                n = int(p[2])
-            except ValueError:
-                return 0
-    body = head.find(b"\n", end)
-    return n if n > 0 and body >= 0 and size > body + 1 else 0
 
 
 def depth_maps_size(dense_dir):
@@ -988,6 +973,16 @@ def dense_steps(exe, wd, s, image_root, opt=None, disk_free=None):
     from .colmap_io import read_images
     photo_names = [im.name for im in read_images(os.path.join(cfg["model"], "images.bin")).values()] if os.path.exists(os.path.join(cfg["model"], "images.bin")) else []
     validate_workspace_paths(image_root, dense, photo_names, cfg["model"])
+    photo_stamps = []
+    for name in photo_names:
+        path = os.path.join(image_root, name)
+        try:
+            if not os.path.isfile(path):
+                raise FileNotFoundError(path)
+            photo_stamps.append(file_stamp(path))
+        except OSError as error:
+            raise OSError(f"Cannot access aligned photo: {path}. Relink the original photos and retry. "
+                          "Existing depth maps were kept.") from error
     os.makedirs(dense, exist_ok=True)
     depth_parameters = {k: s.get(k, default) for k, default in
                         (("depth_filtering", "Mild"), ("window_step", 2), ("num_iterations", 3),
@@ -996,7 +991,7 @@ def dense_steps(exe, wd, s, image_root, opt=None, disk_free=None):
                       engine_stamp=file_stamp(exe) if os.path.isfile(exe) else [exe,None],
                       camera_stamp=model_stamp(cfg["model"]) if os.path.isfile(os.path.join(cfg["model"],"images.bin")) else [],
                       depth_parameters=depth_parameters,
-                      photo_stamps=[file_stamp(os.path.join(image_root, name)) if os.path.isfile(os.path.join(image_root,name)) else [os.path.join(image_root,name), None] for name in photo_names])
+                      photo_stamps=photo_stamps)
     reuse = bool(s.get("reuse"))
     notes = []
     if not reuse:
@@ -1012,7 +1007,12 @@ def dense_steps(exe, wd, s, image_root, opt=None, disk_free=None):
     keep_images, keep_depth = workspace_reuse(marker, cfg_marker, reuse)
     if not keep_images or not keep_depth:
         for sub in (("images", "sparse", "stereo") if not keep_images else ("stereo",)):
-            shutil.rmtree(os.path.join(dense, sub), ignore_errors=True)
+            path = os.path.join(dense, sub)
+            if os.path.exists(path):
+                try:
+                    shutil.rmtree(path)
+                except OSError as error:
+                    raise OSError(f"Cannot reset dense cache at {path}. Close programs using it and retry: {error}") from error
         for fn in ("fused.ply", "fused.ply.vis"):
             if os.path.exists(os.path.join(dense, fn)):
                 os.remove(os.path.join(dense, fn))

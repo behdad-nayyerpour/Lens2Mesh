@@ -77,3 +77,5 @@ def test_unsuccessful_build_does_not_activate(window, monkeypatch, no_dialogs, f
     window._run("Fixture Build", [], publish, product="cloud")
     assert window.tabs.currentWidget() is window.plan_view
     assert not window.layer_action("cloud").isChecked()
+    assert "OK" not in window.dataset.log[-1]
+    assert ("Expected result missing" if failure == "publish" else "Cancelled") in window.dataset.log[-1]

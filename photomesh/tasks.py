@@ -62,21 +62,25 @@ def cmd_filter_cloud(cfg):
     cloud, stats = pf.filter_cloud(cloud, cfg, C, D, up, log=_log)
     if not len(cloud["xyz"]):
         raise ValueError("Filtering removed every point; previous cloud was kept. Relax the filters.")
-    temporary = cfg["output"] + ".building.ply"
-    try:
+    import tempfile
+    from .dense import ply_vertex_count
+    from .procmeta import filtering_records
+    from .workflow import publish_outputs, replace_output
+
+    folder = os.path.dirname(os.path.abspath(cfg["output"]))
+    with tempfile.TemporaryDirectory(prefix="filter-", dir=folder) as stage:
+        temporary = os.path.join(stage, "cloud.ply")
         _log("Progress stage: Writing filtered point cloud")
         pf.write_cloud(temporary, cloud["xyz"], cloud.get("rgb"), cloud.get("normals"), cloud.get("confidence"))
         _log("Progress stage: Validating filtered point cloud")
-        from .dense import ply_vertex_count
-        if not ply_vertex_count(temporary):
-            raise ValueError("Incomplete point cloud output")
-        os.replace(temporary, cfg["output"])
-    finally:
-        if os.path.exists(temporary):
-            os.remove(temporary)
-    with open(os.path.join(os.path.dirname(cfg["output"]), "filter_stats.json"), "w", encoding="utf-8") as fh:
-        from .procmeta import filtering_records
-        json.dump({"input": input_count, "output": len(cloud["xyz"]), "filters": filtering_records(stats)}, fh)
+        if ply_vertex_count(temporary) != len(cloud["xyz"]):
+            raise ValueError("Incomplete point cloud output. Check free disk space and retry filtering.")
+        statistics = os.path.join(stage, "filter_stats.json")
+        with open(statistics, "w", encoding="utf-8") as fh:
+            json.dump({"input": input_count, "output": len(cloud["xyz"]), "filters": filtering_records(stats)}, fh)
+        # Keep the old cloud continuously readable, including across a worker kill.
+        publish_outputs([(statistics, os.path.join(folder, "filter_stats.json"))],
+                        activate=lambda: replace_output(temporary, cfg["output"]))
     _log(f"POINTS {len(cloud['xyz'])}")
     _log(f"Filtering done in {time.perf_counter() - t0:.1f} s -> {cfg['output']}")
 
@@ -221,6 +225,13 @@ def cmd_preserve_frame(cfg):
 def cmd_validate_model(cfg):
     from .engine import validate_model
     model=validate_model(cfg["model"])
+    if "tie_points" in cfg:
+        from .dense import ply_vertex_count
+        count = ply_vertex_count(cfg["tie_points"])
+        if count != len(model.points):
+            raise ValueError(f"Tie-point export is missing or incomplete: {cfg['tie_points']} "
+                             f"({count} readable points, expected {len(model.points)}). "
+                             "Check disk space and resume alignment to repeat the export.")
     _log(f"Validated {len(model.images):,} cameras and {len(model.points):,} finite tie points with consistent observation tracks")
 
 

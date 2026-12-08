@@ -204,7 +204,14 @@ def test_valid_output_checks_size_and_completeness(tmp_path):
     assert not dense.valid_output(str(tmp_path / "missing.jpg"), (80, 64))
 
 
-def _steps(wd, image_root, quality="Ultra high", reuse=False):
+def _steps(wd, quality="Ultra high", reuse=False):
+    photos = wd / "photos"
+    photos.mkdir(exist_ok=True)
+    for image in cio.read_images(str(wd / "sparse/0/images.bin")).values():
+        path = photos / image.name
+        if not path.exists():
+            path.write_bytes(b"source image")
+    image_root = str(photos)
     return dense.dense_steps("colmap", str(wd), {"quality": quality, "reuse": reuse}, image_root)
 
 
@@ -213,29 +220,29 @@ def test_rerun_keeps_undistorted_photos_without_reuse_depth_maps(tmp_path):
     off, same settings) must keep the finished photos; the depth maps go."""
     wd = tmp_path / "wd"; (wd / "sparse" / "0").mkdir(parents=True)
     cio.write_model(str(wd / "sparse" / "0"), synthetic_model())
-    _steps(wd, "F:/photos")
+    _steps(wd)
     img = wd / "dense" / "images"; img.mkdir(exist_ok=True); (img / "a.jpg").write_bytes(b"done")
     st = wd / "dense" / "stereo" / "depth_maps"; st.mkdir(parents=True, exist_ok=True)
     (st / "a.jpg.geometric.bin").write_bytes(b"d")
-    _steps(wd, "F:/photos")                                    # same settings, reuse off, run unfinished:
+    _steps(wd)                                    # same settings, reuse off, run unfinished:
     assert (img / "a.jpg").exists() and (st / "a.jpg.geometric.bin").exists()   # resumed automatically
     (wd / "dense" / "point_cloud.ply").write_bytes(b"ply")      # a finished run ...
-    _steps(wd, "F:/photos")                                    # ... and reuse off: depth maps are redone
+    _steps(wd)                                    # ... and reuse off: depth maps are redone
     assert (img / "a.jpg").exists() and not (st / "a.jpg.geometric.bin").exists()
     (st.mkdir(parents=True, exist_ok=True), (st / "a.jpg.geometric.bin").write_bytes(b"d"))
-    _steps(wd, "F:/photos", reuse=True)                         # reuse on: depth maps kept too
+    _steps(wd, reuse=True)                         # reuse on: depth maps kept too
     assert (st / "a.jpg.geometric.bin").exists()
-    _steps(wd, "F:/photos", quality="High")                     # other quality: everything redone
+    _steps(wd, quality="High")                     # other quality: everything redone
     assert not (img / "a.jpg").exists()
 
 
 def test_rerun_after_realignment_redoes_photos(tmp_path):
     wd = tmp_path / "wd"; (wd / "sparse" / "0").mkdir(parents=True)
     cio.write_model(str(wd / "sparse" / "0"), synthetic_model())
-    _steps(wd, "F:/photos")
+    _steps(wd)
     img = wd / "dense" / "images"; img.mkdir(exist_ok=True); (img / "a.jpg").write_bytes(b"done")
     cio.write_model(str(wd / "sparse" / "0"), synthetic_model(n_img=9))   # new alignment
-    _steps(wd, "F:/photos")
+    _steps(wd)
     assert not (img / "a.jpg").exists()
 
 
@@ -244,12 +251,12 @@ def test_legacy_marker_without_identity_is_revalidated(tmp_path):
     wd = tmp_path / "wd"; (wd / "sparse" / "0").mkdir(parents=True)
     cio.write_model(str(wd / "sparse" / "0"), synthetic_model())
     d = wd / "dense"; (d / "images").mkdir(parents=True); (d / "images" / "a.jpg").write_bytes(b"done")
-    cfg = {"model": str(wd / "sparse" / "0"), "image_root": "F:/photos", "dense": str(d),
+    cfg = {"model": str(wd / "sparse" / "0"), "image_root": str(wd / "photos"), "dense": str(d),
            "quality": "Ultra high", "max_sources": 8}
     (d / "workspace.json").write_text(json.dumps(cfg))
     t = os.path.getmtime(wd / "sparse" / "0" / "images.bin") + 10
     os.utime(d / "workspace.json", (t, t))
-    _steps(wd, "F:/photos")
+    _steps(wd)
     assert not (d / "images" / "a.jpg").exists()
     current=json.loads((d / "workspace.json").read_text())
     assert "camera_stamp" in current and "photo_stamps" in current

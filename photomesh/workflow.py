@@ -101,11 +101,13 @@ def product_transaction(function):
             if cfg.get("input_warning"):
                 result["input_warning"] = cfg["input_warning"]
             result = remap_paths(result, stage, target)
-            if result.get("path"):
-                from .geotiff import TiffReader
-                with TiffReader(os.path.join(stage, os.path.relpath(result["path"], target))) as reader:
-                    if not reader.levels:
-                        raise ValueError("The new raster has no levels")
+            for key in ("path", "height_path", "coverage_path"):
+                if result.get(key):
+                    from .geotiff import TiffReader
+                    raster = os.path.join(stage, os.path.relpath(result[key], target))
+                    with TiffReader(raster) as reader:
+                        if not reader.levels:
+                            raise ValueError(f"The new raster has no levels: {raster}")
             if os.path.isfile(os.path.join(stage, "info.json")):
                 with open(os.path.join(stage, "info.json"), "w", encoding="utf-8") as fh:
                     json.dump(result, fh, indent=1)

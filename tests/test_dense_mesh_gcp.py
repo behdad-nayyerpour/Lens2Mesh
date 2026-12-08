@@ -426,14 +426,29 @@ def test_load_ply_fast_reader_matches_plyfile(tmp_path, fmt, nv):
     v = np.zeros(200, dtype=[("x", "f4"), ("y", "f4"), ("z", "f4"), ("red", "u1"), ("green", "u1"), ("blue", "u1")])
     for k in v.dtype.names:
         v[k] = rng.uniform(0, 200, 200)
-    f = np.empty(50, dtype=[("vertex_indices", "i4", (nv,))]); f["vertex_indices"] = rng.integers(0, 200, (50, nv))
+    f = np.empty(50, dtype=[("vertex_indices", "i4", (nv,))])
+    if nv == 3:
+        f["vertex_indices"] = rng.integers(0, 200, (50, nv))
+    else:
+        # Ordered planar quads give a measurable area and a valid polygon boundary.
+        f["vertex_indices"] = np.arange(200).reshape(50, 4)
+        v["x"] = np.repeat(np.arange(50)*2, 4) + np.tile([0, 1, 1, 0], 50)
+        v["y"] = np.tile([0, 0, 1, 1], 50)
+        v["z"] = 0
     p = tmp_path / "m.ply"
     PlyData([PlyElement.describe(v, "vertex"), PlyElement.describe(f, "face")], text=(fmt == "ascii"),
             byte_order="<" if fmt != "binary_big_endian" else ">").write(str(p))
     d = load_ply(str(p))
     assert np.allclose(d["points"], np.column_stack([v["x"], v["y"], v["z"]]))
     assert np.allclose(d["colors"][:, 0] * 255, v["red"], atol=0.01)
-    assert (d["faces"] == f["vertex_indices"][:, :3]).all()
+    if nv == 3:
+        assert (d["faces"] == f["vertex_indices"]).all()
+    else:
+        triangles = d["points"][d["faces"]]
+        assert triangles.shape == (100, 3, 3)
+        normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+        np.testing.assert_allclose(normals[:, 2], 1)
+        np.testing.assert_array_equal(d["faces"] // 4, np.broadcast_to(np.repeat(np.arange(50), 2)[:, None], (100, 3)))
     assert np.allclose(pf.read_cloud(str(p))["xyz"], np.column_stack([v["x"], v["y"], v["z"]]))
 
 

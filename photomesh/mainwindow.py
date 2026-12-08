@@ -1718,9 +1718,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
         def done(ok, msg):
             dlg.running = False
             dt = time.perf_counter() - t0
-            self.jobs.add_job(f"[{'done' if ok else 'failed'}] {job}  ({dt:.1f} s)")
             current = self.project is owner_project and self.dataset is owner_dataset
-            owner_dataset.log.append(f"{title}: {'OK' if ok else msg} ({dt:.1f} s)")
             if not current:
                 ok, msg = False, "Project changed during processing; results remain on disk. Reopen the original project to import them."
             if ok:
@@ -1754,6 +1752,8 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
                 except Exception as e:  # noqa: BLE001 - metadata must never fail a step
                     self.log(f"{title}: could not record processing metadata: {e}")
             dlg.cancel_btn.setEnabled(True)
+            self.jobs.add_job(f"[{'done' if ok else 'failed'}] {job}  ({dt:.1f} s)")
+            owner_dataset.log.append(f"{title}: {'OK' if ok else msg} ({dt:.1f} s)")
             dlg.cancel_btn.setText("Close")
             dlg.cancel_btn.clicked.disconnect(); dlg.cancel_btn.clicked.connect(dlg.accept)
             if ok:
@@ -1896,7 +1896,8 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
                 planned.insert(index,("Preserving project frame",[cm.PYTHON,"preserve_frame",path],2))
             validation_path=os.path.join(wd,"validate_model.json")
             with open(validation_path,"w",encoding="utf-8") as handle:
-                json.dump({"model":os.path.join(wd,"sparse","0")},handle)
+                json.dump({"model": os.path.join(wd, "sparse", "0"),
+                           "tie_points": os.path.join(wd, "tie_points.ply")}, handle)
             planned.append(("Validating reconstructed geometry",[cm.PYTHON,"validate_model",validation_path],1))
             return alignment_resume.instrument(bind_steps(selected,[("log",message,0) for message in probe_logs] + planned),wd,resume_record)
         steps = [("Preparing alignment", prepare_alignment, 1)]
@@ -1910,7 +1911,8 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
             if reference_cfg:
                 with open(reference_cfg["result"], encoding="utf-8") as handle:
                     result = json.load(handle)
-            tie_point_count = cm.count_points3d(os.path.join(wd, "sparse_txt", "points3D.txt"))
+            tie_path = os.path.join(wd, "tie_points.ply")
+            tie_point_count, _ = ply_counts(tie_path)
             resume_record['phase'] = 'complete'
             alignment_resume.save(os.path.join(wd, 'alignment-resume.json'), resume_record)
             ch.workdir = wd
@@ -1940,7 +1942,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
                 c.aligned = p is not None
                 c.est = p[0].tolist() if p else None
                 c.rot = p[1].tolist() if p else None
-            ch.tie_points_ply = os.path.join(wd, "tie_points.ply")
+            ch.tie_points_ply = tie_path
             ch.tie_point_count = tie_point_count
             self.set_modified(); self.reload_view()
             self.show_view(self.model_view)
@@ -2629,7 +2631,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
         os.makedirs(wd, exist_ok=True)
         cfg = dict(s, ground_only=ground_only, cloud=ch.point_cloud_ply, mesh=ch.model_ply, model=self._model_dir(ch),
                    photos=self._photo_map(ch) if not ch.georef else None, georef=ch.georef or {},
-                   crs=self._crs_text(ch), out_dir=os.path.join(wd, kind), result=os.path.join(wd, kind + "_result.json"))
+                   crs=self._crs_text(ch), out_dir=os.path.join(wd, kind))
         cfg_path = os.path.join(wd, "build_" + kind + ".json")
         with open(cfg_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=1)
@@ -2638,7 +2640,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
         res = {}
 
         def loaded():
-            with open(cfg["result"], encoding="utf-8") as f:
+            with open(os.path.join(cfg["out_dir"], "info.json"), encoding="utf-8") as f:
                 res.update(json.load(f))
             setattr(ch, kind, res)
             self.set_modified()
@@ -2698,8 +2700,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
         wd = self.project.default_workdir(ch)
         os.makedirs(wd, exist_ok=True)
         cfg = dict(s, mesh=ch.model_ply, dem=(ch.dem or {}).get("path"), model=mdir, photos=self._photo_map(ch),
-                   georef=ch.georef or {}, crs=self._crs_text(ch), out_dir=os.path.join(wd, "orthomosaic"),
-                   result=os.path.join(wd, "ortho_result.json"))
+                   georef=ch.georef or {}, crs=self._crs_text(ch), out_dir=os.path.join(wd, "orthomosaic"))
         cfg_path = os.path.join(wd, "build_ortho.json")
         with open(cfg_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=1)
@@ -2710,7 +2711,7 @@ class MainWindow(SurveyMixin, RegistrationMixin, ReferenceMixin, MarkerEditMixin
         res = {}
 
         def loaded():
-            with open(cfg["result"], encoding="utf-8") as f:
+            with open(os.path.join(cfg["out_dir"], "info.json"), encoding="utf-8") as f:
                 res.update(json.load(f))
             res['source_mesh_stamp'] = source_mesh_stamp
             if source_mesh_stamp is not None and file_stamp(ch.model_ply) != source_mesh_stamp:

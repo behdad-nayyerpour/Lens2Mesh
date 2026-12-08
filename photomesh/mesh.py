@@ -232,34 +232,15 @@ def clean(mesh, log=print, long_edge_factor=8.0, min_component=0.01, min_compone
 def commit_mesh(tmp, out):
     """Replace out with the freshly written mesh tmp, but only when tmp is a
     complete PLY with faces; otherwise tmp is removed and out is left as it was."""
-    from .plyio import read_header
-    why = ""
+    from .plyio import validate_product_ply
     try:
-        with open(tmp, "rb") as fh:
-            h = read_header(fh)
-        if h is None:
-            raise ValueError("not a PLY file")
-        head, end, elems = h
-        counts = {name: n for name, n, _ in elems}
-        nv, nf = counts.get("vertex", 0), counts.get("face", 0)
-        body = os.path.getsize(tmp) - len(head)
-        if end:                               # binary: the data must be at least this long
-            need = 0
-            for _name, n, props in elems:
-                for pr in props:
-                    if pr is None:
-                        continue
-                    need += n * np.dtype(pr[2] if pr[0] == "list" else pr[1]).itemsize
-            if body < need:
-                why = f"truncated ({body:,} of at least {need:,} data bytes)"; body = 0
-    except Exception as e:  # noqa: BLE001
-        nv = nf = body = 0; why = str(e)
-    if not (nv and nf and body):
+        nv, nf = validate_product_ply(tmp, mesh=True)
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
         try:
             os.remove(tmp)
         except OSError:
             pass
-        raise RuntimeError(f"The new mesh has no faces or is incomplete{': ' + why if why else ''} - the previous model was kept")
+        raise RuntimeError(f"The new mesh has no faces or is incomplete: {error}. The previous model was kept.") from error
     for k in range(20):
         try:
             os.replace(tmp, out); return nv, nf
@@ -290,12 +271,14 @@ def build_mesh(cfg, log=print):
         mesh = (_read_ply_geometry(cfg['delaunay_ply'], triangles=True) if _unicode_ply(cfg['delaunay_ply'])
                 else o3d.io.read_triangle_mesh(cfg["delaunay_ply"]))
         n_in = cfg.get("n_points") or len(mesh.vertices) * 2
-    mesh = clean(mesh, log, cfg.get("long_edge_factor", 8.0), cfg.get("min_component", 0.01), cfg.get("min_component_faces", 200))
+    component_limits = dict(min_component=cfg.get("min_component", 0.01),
+                            min_component_faces=cfg.get("min_component_faces", 200))
+    mesh = clean(mesh, log, cfg.get("long_edge_factor", 8.0), **component_limits)
     tgt = target_faces(n_in, cfg.get("face_count", "Medium"), cfg.get("custom_faces"))
     nf = len(mesh.triangles)
     mesh = decimate(mesh, tgt)
     log(f"Decimation: {nf:,} -> {len(mesh.triangles):,} faces (target {tgt:,})")
-    mesh = clean(mesh, log, 0, cfg.get("min_component", 0.01))
+    mesh = clean(mesh, log, 0, **component_limits)
     mesh.compute_vertex_normals()
     if not len(mesh.triangles):
         raise RuntimeError("Meshing produced no faces - the previous model was kept")

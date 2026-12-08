@@ -3,6 +3,8 @@
 Files are read with plain file I/O (never memory-mapped: on Windows a mapped
 file can't be replaced while the viewer holds it). Binary vertex/triangle
 blocks are read with numpy directly; other layouts use the independent codec."""
+import os
+
 import numpy as np
 
 _PLY_TYPES = {"char": "i1", "int8": "i1", "uchar": "u1", "uint8": "u1", "short": "i2", "int16": "i2",
@@ -100,6 +102,58 @@ def ply_counts(path):
     return counts["vertex"], counts.get("face", 0)
 
 
+def validate_product_ply(path, *, mesh=False):
+    """Validate the point or triangle PLY produced by our processing workers.
+
+    Scalar binary vertices have a fixed size. Check that block without loading a
+    second copy of a large cloud, then check triangle records in bounded chunks.
+    """
+    with open(path, "rb") as fh:
+        header = read_header(fh)
+        if not header or not header[2]:
+            raise ValueError(f"Invalid PLY header: {path}")
+        _, endian, elements = header
+        name, count, props = elements[0]
+        if name != "vertex" or count <= 0 or any(p is None or is_list_property(p) for p in props):
+            raise ValueError(f"Expected scalar PLY vertices: {path}")
+        dtype = np.dtype(props)
+        if not {"x", "y", "z"}.issubset(dtype.names):
+            raise ValueError(f"Missing XYZ coordinates: {path}")
+        if endian:
+            vertex_end = fh.tell() + count * dtype.itemsize
+            if os.fstat(fh.fileno()).st_size < vertex_end:
+                raise ValueError(f"Truncated PLY vertices: {path}")
+            if not mesh and len(elements) == 1:
+                return count, 0
+            if mesh and len(elements) == 2:
+                name, faces, fields = elements[1]
+                if name == "face" and faces > 0 and len(fields) == 1 and is_list_property(fields[0]):
+                    _, _, size_type, index_type = fields[0]
+                    if np.dtype(size_type).kind not in "iu" or np.dtype(index_type).kind not in "iu":
+                        raise ValueError(f"Invalid triangle index type: {path}")
+                    record = np.dtype([("size", size_type), ("indices", index_type, (3,))])
+                    fh.seek(vertex_end)
+                    for start in range(0, faces, 65536):
+                        length = min(65536, faces - start)
+                        block = np.fromfile(fh, record, length)
+                        if (len(block) != length or (block["size"] != 3).any()
+                                or block["indices"].min() < 0 or block["indices"].max() >= count):
+                            raise ValueError(f"Incomplete or invalid PLY triangles: {path}")
+                    return count, faces
+        # Older ASCII products and uncommon layouts need actual record parsing.
+        from .plycodec import PlyDocument
+        fh.seek(0)
+        document = PlyDocument.read(fh)
+        if not mesh:
+            return count, 0
+        faces = document["face"].data
+        field = "vertex_indices" if "vertex_indices" in faces.dtype.names else faces.dtype.names[0]
+        if not len(faces) or any(np.shape(row) != (3,) or np.asarray(row).dtype.kind not in "iu"
+                                or min(row) < 0 or max(row) >= count for row in faces[field]):
+            raise ValueError(f"Expected complete indexed triangles: {path}")
+        return count, len(faces)
+
+
 def vertex_normals(verts, faces):
     """Area-weighted smooth vertex normals, vectorised (pyqtgraph's
     MeshData.vertexNormals loops in Python: ~1 min for a 1.8M-face mesh,
@@ -116,6 +170,69 @@ def vertex_normals(verts, faces):
     return (n / np.where(norm > 0, norm, 1)).astype(np.float32)
 
 
+def _polygon_triangles(indices, vertices):
+    """Clip ears in the polygon's dominant plane, preserving input winding."""
+    coords = np.column_stack([vertices[name][indices] for name in ("x", "y", "z")]).astype(float)
+    coords -= coords[0]
+    normal = np.cross(coords, np.roll(coords, -1, axis=0)).sum(axis=0)
+    axis = int(np.argmax(np.abs(normal)))
+    xy = np.delete(coords, axis, axis=1)
+    area = normal[axis] * (-1 if axis == 1 else 1)
+    tolerance = np.finfo(float).eps * np.ptp(xy, axis=0).max() ** 2 * len(xy)
+    if not np.isfinite(area) or abs(area) <= tolerance:
+        raise ValueError("PLY polygon has no resolvable area")
+
+    def side(a, b, p):
+        return np.sign(area) * ((b[0]-a[0])*(p[..., 1]-a[1]) - (b[1]-a[1])*(p[..., 0]-a[0]))
+
+    ring = list(range(len(indices)))
+    triangles = []
+    while len(ring) > 3:
+        for i, middle in enumerate(ring):
+            before, after = ring[i-1], ring[(i+1) % len(ring)]
+            a, b, c = xy[[before, middle, after]]
+            if side(a, b, c) <= tolerance:
+                continue
+            rest = xy[[j for j in ring if j not in (before, middle, after)]]
+            if ((side(a, b, rest) >= -tolerance) & (side(b, c, rest) >= -tolerance)
+                    & (side(c, a, rest) >= -tolerance)).any():
+                continue
+            triangles.append(indices[[before, middle, after]])
+            ring.pop(i)
+            break
+        else:
+            raise ValueError("Cannot triangulate PLY polygon; check its boundary")
+    triangles.append(indices[ring])
+    return triangles
+
+
+def document_triangles(document):
+    """Convert a general PLY face list to indexed triangles for rendering."""
+    vertices = document["vertex"].data
+    records = document["face"].data
+    key = next((k for k in ("vertex_indices", "vertex_index") if k in records.dtype.names),
+               records.dtype.names[0])
+    rows = records[key]
+    if not len(rows):
+        return None
+    if all(np.shape(row) == (3,) for row in rows):
+        faces = np.stack(rows)
+        if faces.dtype.kind not in "iu" or faces.min() < 0 or faces.max() >= len(vertices):
+            raise ValueError("Invalid PLY triangle vertex index")
+        return faces.astype(np.int32)
+    triangles = []
+    for row in rows:
+        indices = np.asarray(row)
+        if (indices.ndim != 1 or len(indices) < 3 or indices.dtype.kind not in "iu"
+                or indices.min() < 0 or indices.max() >= len(vertices)):
+            raise ValueError("Invalid PLY polygon vertex indices")
+        if len(indices) == 3:
+            triangles.append(indices)
+        else:
+            triangles.extend(_polygon_triangles(indices, vertices))
+    return np.asarray(triangles, dtype=np.int32)
+
+
 def load_ply(path, max_points=2_000_000):
     """Return dict(points=Nx3 float32, colors=Nx4 float32 or None, faces=Mx3 int or None)."""
     fast = read_fast(path)
@@ -128,12 +245,7 @@ def load_ply(path, max_points=2_000_000):
         v = ply["vertex"].data
         faces = None
         if "face" in [e.name for e in ply.elements]:
-            f = ply["face"].data
-            key = "vertex_indices" if "vertex_indices" in f.dtype.names else f.dtype.names[0]
-            try:
-                faces = np.vstack(f[key]).astype(np.int32)[:, :3]
-            except Exception:
-                faces = None
+            faces = document_triangles(ply)
     total = len(v)
     if faces is None and max_points and total > max_points:
         # display decimation: uniform random subset, chosen before any copies

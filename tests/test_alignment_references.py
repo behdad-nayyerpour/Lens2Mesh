@@ -146,6 +146,8 @@ def test_alignment_applies_only_selected_references_and_publishes_diagnostics(wi
         sparse = workdir / "sparse_txt"
         sparse.mkdir()
         exported = cio.read_model(str(workdir / "sparse/0"))
+        from photomesh.plyio import save_ply
+        save_ply(str(workdir / "tie_points.ply"), exported.points.xyz)
         lines = []
         for image_id, image in exported.images.items():
             lines.extend([" ".join(map(str, [image_id, *image.qvec, *image.tvec, image.camera_id, image.name])), ""])
