@@ -232,6 +232,7 @@ def clean(mesh, log=print, long_edge_factor=8.0, min_component=0.01, min_compone
 def commit_mesh(tmp, out):
     """Replace out with the freshly written mesh tmp, but only when tmp is a
     complete PLY with faces; otherwise tmp is removed and out is left as it was."""
+    from .georef import replace_file
     from .plyio import validate_product_ply
     try:
         nv, nf = validate_product_ply(tmp, mesh=True)
@@ -241,13 +242,8 @@ def commit_mesh(tmp, out):
         except OSError:
             pass
         raise RuntimeError(f"The new mesh has no faces or is incomplete: {error}. The previous model was kept.") from error
-    for k in range(20):
-        try:
-            os.replace(tmp, out); return nv, nf
-        except PermissionError:            # Windows: model briefly open by AV/indexer/viewer
-            if k == 19:
-                raise
-            import time; time.sleep(0.25)
+    replace_file(tmp, out)
+    return nv, nf
 
 
 def build_mesh(cfg, log=print):
