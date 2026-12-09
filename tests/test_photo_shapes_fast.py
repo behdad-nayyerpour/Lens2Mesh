@@ -174,7 +174,7 @@ def test_photo_view_draws_thousands_of_shapes_as_few_items(qapp, tmp_path):
     """PhotoView.set_shapes merges line paths per pen: 6000 shapes are a few scene
     items, not two per shape, and it draws well under the 0.3 s budget."""
     from PySide6.QtGui import QImage
-    from photomesh.views import PhotoView, _polyline_path
+    from photomesh.views import PhotoView
     img = QImage(2000, 1500, QImage.Format_RGB888); img.fill(0); p = str(tmp_path / "p.png"); img.save(p)
     pv = PhotoView(); pv.open(p)
     rng = np.random.default_rng(0); items = []
@@ -189,9 +189,25 @@ def test_photo_view_draws_thousands_of_shapes_as_few_items(qapp, tmp_path):
     t = time.perf_counter(); pv.set_shapes(items); dt = time.perf_counter() - t
     print(f"\nPhotoView.set_shapes 6000 shapes: {dt:.3f} s, {len(pv._shape_items)} items")
     assert dt < 0.3 and len(pv._shape_items) < 100
-    # the merged path keeps the polylines apart and skips NaN gaps
-    path = _polyline_path([np.array([[0, 0], [10, 0]]), np.array([[0, 5], [np.nan, np.nan], [10, 5]]),
-                           np.array([[0, 9], [5, 9], [10, 9]])])
-    from PySide6.QtCore import QPointF
-    starts = [path.elementAt(i) for i in range(path.elementCount()) if path.elementAt(i).isMoveTo()]
-    assert len(starts) == 4 and path.elementCount() == 7
+
+
+@pytest.mark.parametrize("fallback", [False, True], ids=["vectorized", "qt-fallback"])
+def test_photo_polyline_paths_preserve_gaps(qapp, monkeypatch, fallback):
+    from pyqtgraph import functions
+    from photomesh.views import _polyline_path
+
+    if fallback:
+        monkeypatch.delattr(functions, "arrayToQPath")
+    path = _polyline_path([
+        np.array([[0, 0], [10, 0]]),
+        np.array([[0, 5], [np.nan, np.nan], [10, 5]]),
+        np.array([[0, 9], [5, 9], [np.nan, np.nan], [8, 9], [10, 9]]),
+    ])
+    # Qt can omit move-only subpaths. The drawn segments must be identical.
+    elements = [path.elementAt(i) for i in range(path.elementCount())]
+    assert [(start.x, start.y, end.x, end.y)
+            for start, end in zip(elements, elements[1:]) if end.isLineTo()] == [
+        (0, 0, 10, 0),
+        (0, 9, 5, 9),
+        (8, 9, 10, 9),
+    ]
