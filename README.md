@@ -57,7 +57,7 @@ ALIKED/LightGlue; those methods use CPU without it. The base Setup retains stand
 COLMAP GPU processing and all offline models. Install the add-on with Lens2Mesh
 closed, into the same folder. No CUDA Toolkit installation is needed.
 Keep projects, processing results, and original photos outside the installation folder.
-Open the [bundled English PDF manual](photomesh/resources/manual/Lens2Mesh_1.0.7_Complete_User_Manual.pdf) from Help.
+Open the bundled English manual from Help or download the [updated 1.0.8 PDF](photomesh/resources/manual/Lens2Mesh_1.0.8_Complete_User_Manual.pdf).
 See [installation and requirements](docs/installation.md) and [updating](UPDATING.md).
 
 ## Main features

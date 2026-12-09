@@ -14,8 +14,14 @@ fresh installs and upgrades.
    `%LOCALAPPDATA%\Programs\Lens2Mesh`.
 4. Start Lens2Mesh from its Start menu or desktop shortcut.
 
-For the incremental 1.0.8 test update on an existing Windows installation,
-see [Updating](../UPDATING.md).
+## Incremental Windows update from 1.0.7
+
+On a matching 1.0.7 installation, save your project, close Lens2Mesh and run
+`Lens2Mesh_Update_1.0.8.bat` from the [1.0.8 release](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/tag/v1.0.8).
+If prompted, choose the folder containing `app` and `python`. The BAT verifies
+the installed file hashes and tells you where to find `ROLLBACK.bat`. Use
+the full Setup for new installations or if the BAT reports a baseline mismatch.
+See [the update steps](../UPDATING.md#lens2mesh-108-incremental-windows-update).
 
 The installer includes Python, its packages and COLMAP; compatible legacy
 GLOMAP is optional.

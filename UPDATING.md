@@ -1,13 +1,24 @@
 # Installing a newer version
 
-## Lens2Mesh 1.0.8 test update
+## Lens2Mesh 1.0.8 incremental Windows update
 
 The [1.0.8 release](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/tag/v1.0.8)
 provides the source and an incremental Windows test updater for a matching
-1.0.7 installation. Save your project, close Lens2Mesh, and run
-`Lens2Mesh_Update_1.0.8.bat`. The updater verifies the installed version and file
-hashes, backs up the affected files, and prints the location of `ROLLBACK.bat`.
-New installations can use the latest published complete Setup below.
+1.0.7 installation.
+
+1. Save your project and close Lens2Mesh and any processing jobs.
+2. Download and run `Lens2Mesh_Update_1.0.8.bat`. It works offline after download.
+3. If prompted, choose the existing installation folder that contains `app`
+   and `python`. The BAT verifies the baseline hashes, backs up the affected
+   files, and prints the folder containing `ROLLBACK.bat`.
+4. Reopen Lens2Mesh and check **Help > About** for version 1.0.8. To undo the
+   update, close Lens2Mesh and run `ROLLBACK.bat` from the printed folder.
+
+Use the complete Setup for a fresh installation or if the BAT reports a
+baseline mismatch. The BAT targets application files and documentation.
+
+The [updated PDF manual](photomesh/resources/manual/Lens2Mesh_1.0.8_Complete_User_Manual.pdf)
+is a separate download. Page 126 covers Setup, the NVIDIA add-on, and the BAT.
 
 The optional NVIDIA runtime is separate from the test update. ALIKED/LightGlue
 can run on the CPU, and standard COLMAP GPU processing is included in the base
