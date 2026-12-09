@@ -1,8 +1,15 @@
 # Lens2Mesh changelog
 
-Changes are listed from newest to oldest. Installation instructions in older
-entries describe the release at that time; current releases use one full Setup
-EXE. See [Updating](UPDATING.md).
+Changes are listed from newest to oldest. See [Updating](UPDATING.md) for
+available Windows installation and update options.
+
+### 1.0.8
+
+- Apply the selected component threshold throughout mesh cleanup and preserve polygon faces when loading PLY meshes.
+- Validate exported tie points, point-cloud and mesh data, and advertised raster files before accepting rebuilt products.
+- Preserve the previous point cloud and filter statistics on a failed replacement.
+- Check source photo availability before clearing dense caches and reuse intermediate data only when its input identity matches.
+- Record job completion after registering and loading the result.
 
 ### 1.0.7
 

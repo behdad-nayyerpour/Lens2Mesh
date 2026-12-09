@@ -52,7 +52,7 @@ def test_different_existing_runtime_fails_without_overwrite(installation):
     assert target.read_bytes() == b'other version'
 
 
-@pytest.mark.parametrize("version", ("1.0.5", "1.0.6", APP_VERSION))
+@pytest.mark.parametrize("version", ("1.0.5", "1.0.6", "1.0.7", APP_VERSION))
 def test_compatible_versions_use_same_authenticated_optional_runtime(installation, version):
     root, payload, spec = installation
     (root / 'app/photomesh/__init__.py').write_text(f'APP_NAME="Lens2Mesh"\nAPP_VERSION="{version}"\n')

@@ -1,17 +1,18 @@
 # Installing a newer version
 
-## Lens2Mesh 1.0.7
+## Lens2Mesh 1.0.8 test update
 
-Use the complete offline Setup below
-for new installations and upgrades. Existing installation folders, projects and
-settings remain supported. The complete English manual is bundled and available
-offline from Help > User Manual (PDF).
+The [1.0.8 release](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/tag/v1.0.8)
+provides the source and an incremental Windows test updater for a matching
+1.0.7 installation. Save your project, close Lens2Mesh, and run
+`Lens2Mesh_Update_1.0.8.bat`. The updater verifies the installed version and file
+hashes, backs up the affected files, and prints the location of `ROLLBACK.bat`.
+New installations can use the latest published complete Setup below.
 
-The smaller base installer preserves the existing optional NVIDIA runtime when
-upgrading. Fresh installations can use ALIKED/LightGlue on CPU immediately;
-install `Lens2Mesh_NeuralGPU_Addon_1.0.7.exe` separately for their GPU acceleration.
-Close the application and select its existing installation folder. Standard
-COLMAP GPU processing remains in the base installer.
+The optional NVIDIA runtime is separate from the test update. ALIKED/LightGlue
+can run on the CPU, and standard COLMAP GPU processing is included in the base
+installer. The bundled English manual is available offline from **Help > User
+Manual (PDF)**.
 
 ## Published complete installers
 

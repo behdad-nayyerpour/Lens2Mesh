@@ -8,6 +8,7 @@
 - [1.0.5 candidate additions and limitations](candidate-105.md)
 - [Troubleshooting](troubleshooting.md)
 - [Changelog](../CHANGES.md)
+- [1.0.8 release notes and validation](releases/1.0.8.md)
 
 ## Development
 

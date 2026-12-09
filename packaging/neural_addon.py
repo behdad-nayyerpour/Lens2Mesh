@@ -8,7 +8,7 @@ import sys
 
 import apply_patch as updater
 
-SUPPORTED_BASE_VERSIONS = ('1.0.5', '1.0.6', '1.0.7')
+SUPPORTED_BASE_VERSIONS = ('1.0.5', '1.0.6', '1.0.7', '1.0.8')
 
 
 def addon_files(specification):

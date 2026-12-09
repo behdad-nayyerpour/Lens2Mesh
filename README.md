@@ -1,6 +1,8 @@
 # Lens2Mesh
 
-**Version 1.0.7.** Adds measured stage progress, independent GPS and ground control options, and clearer ground control workflows.
+**Version 1.0.8.** Fixes mesh surface loss, validates reconstruction outputs before
+replacing previous results, and improves dense processing retries. See the
+[1.0.8 release notes](docs/releases/1.0.8.md).
 
 Lens2Mesh is a desktop photogrammetry application for processing aerial and terrestrial
 imagery locally, without a cloud service. It is available at no charge for
@@ -10,7 +12,7 @@ Built with Python and PySide6, it uses COLMAP for photo alignment and dense
 reconstruction, alongside application code for project management, visualization,
 and surveying workflows.
 
-**[Latest Windows release](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/latest)** ·
+**[Latest Windows Setup](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/latest)** ·
 [User guide](docs/user-guide.md) · [Installation](docs/installation.md) ·
 [Changelog](CHANGES.md) · [License](LICENSE) ·
 [Report a problem](https://github.com/behdad-nayyerpour/Lens2Mesh/issues/new?template=bug_report.md)
@@ -42,18 +44,20 @@ See [image attribution and license](SCREENSHOT-LICENSE.txt).
 
 ## Install
 
-Download `Lens2Mesh_Setup_1.0.7.exe` and its SHA-256 checksum from
+Download `Lens2Mesh_Setup_<version>.exe` and its SHA-256 checksum from
 [Releases](https://github.com/behdad-nayyerpour/Lens2Mesh/releases/latest).
+Version 1.0.8 is available as source and as an incremental test update for a
+matching 1.0.7 Windows installation. See [Updating](UPDATING.md).
 The offline installer includes Python, required packages, COLMAP and the
 compatible legacy GLOMAP engine. A separate Python or Git installation is not
 needed. Close the application before installing. Setup supports fresh installs
 and upgrades and offers destination selection.
-The optional `Lens2Mesh_NeuralGPU_Addon_1.0.7.exe` enables NVIDIA acceleration for
+The optional `Lens2Mesh_NeuralGPU_Addon_<version>.exe` enables NVIDIA acceleration for
 ALIKED/LightGlue; those methods use CPU without it. The base Setup retains standard
 COLMAP GPU processing and all offline models. Install the add-on with Lens2Mesh
 closed, into the same folder. No CUDA Toolkit installation is needed.
 Keep projects, processing results, and original photos outside the installation folder.
-Open the [complete PDF manual](photomesh/resources/manual/Lens2Mesh_1.0.7_Complete_User_Manual.pdf) from Help or download it from Releases.
+Open the [bundled English PDF manual](photomesh/resources/manual/Lens2Mesh_1.0.7_Complete_User_Manual.pdf) from Help.
 See [installation and requirements](docs/installation.md) and [updating](UPDATING.md).
 
 ## Main features

@@ -14,6 +14,9 @@ fresh installs and upgrades.
    `%LOCALAPPDATA%\Programs\Lens2Mesh`.
 4. Start Lens2Mesh from its Start menu or desktop shortcut.
 
+For the incremental 1.0.8 test update on an existing Windows installation,
+see [Updating](../UPDATING.md).
+
 The installer includes Python, its packages and COLMAP; compatible legacy
 GLOMAP is optional.
 Installation and processing can run offline after the file is downloaded.
@@ -32,8 +35,7 @@ a rollback command in `.lens2mesh-patches`. It does not install an NVIDIA driver
 CUDA Toolkit, Python environment or models. A normal base upgrade preserves an
 already installed add-on. Both installers can be used offline after downloading.
 
-To install a later version, close the app and run its complete Setup.
-See [Updating](../UPDATING.md).
+See [Updating](../UPDATING.md) for Windows upgrade options.
 
 ## Usage license
 
